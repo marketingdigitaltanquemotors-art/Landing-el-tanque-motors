@@ -28,6 +28,8 @@ type PanelUser = {
   role: "admin" | "seller";
   active: boolean;
   createdAt: string;
+  lastLoginAt?: string;
+  loginHistory?: string[];
 };
 
 type SettingsField = {
@@ -252,6 +254,27 @@ export default function AdminPage() {
   function formatSubmissionDate(value: string) {
     const [year, month, day] = value.split("-");
     return `${day}/${month}/${year}`;
+  }
+
+  function formatLastLogin(value?: string) {
+    if (!value) return "Nunca ha ingresado";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "Sin registro";
+    return new Intl.DateTimeFormat("es-DO", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(date);
+  }
+
+  function formatLoginHistory(user: PanelUser) {
+    const history = user.loginHistory?.length
+      ? user.loginHistory
+      : user.lastLoginAt
+        ? [user.lastLoginAt]
+        : [];
+    return history.length
+      ? history.map((value) => formatLastLogin(value)).join(" · ")
+      : "Nunca ha ingresado";
   }
 
   function updateVehicleLocal(patch: Partial<Vehicle>) {
@@ -867,7 +890,12 @@ export default function AdminPage() {
                   <div className="admin-vehicle-list" style={{ marginTop: 18 }}>
                     {panelUsers.map((user) => (
                       <div className="admin-vehicle-item" key={user.id}>
-                        <div><strong>{user.username}</strong><span>{user.role === "admin" ? "Administrador" : "Vendedor limitado"}</span></div>
+                        <div>
+                          <strong>{user.username}</strong>
+                          <span>{user.role === "admin" ? "Administrador" : "Vendedor limitado"}</span>
+                          <span>Último acceso: {formatLastLogin(user.lastLoginAt)}</span>
+                          <span>Accesos recientes: {formatLoginHistory(user)}</span>
+                        </div>
                       </div>
                     ))}
                   </div>

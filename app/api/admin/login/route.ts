@@ -4,6 +4,7 @@ import {
   jsonResponse,
   verifyAdminLogin,
 } from "../../../server/auth";
+import { recordPanelUserLogin } from "../../../server/store";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,11 @@ export async function POST(request: Request) {
       { error: "Credenciales inválidas o ADMIN_PASSWORD no configurado." },
       { status: 401 },
     );
+  }
+
+  // El registro es informativo y no debe impedir un inicio de sesión válido.
+  if (session.id !== "environment-admin") {
+    await recordPanelUserLogin(session.id).catch(() => undefined);
   }
 
   return jsonResponse(

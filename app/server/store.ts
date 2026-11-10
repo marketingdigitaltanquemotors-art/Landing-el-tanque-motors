@@ -74,6 +74,8 @@ export type PanelUser = {
   role: "admin" | "seller";
   active: boolean;
   createdAt: string;
+  lastLoginAt?: string;
+  loginHistory?: string[];
 };
 
 type StoredMediaObject = {
@@ -213,6 +215,10 @@ function panelUsersFromValue(value: unknown): PanelUser[] {
       role,
       active: item.active !== false,
       createdAt: typeof item.createdAt === "string" ? item.createdAt : "",
+      lastLoginAt: typeof item.lastLoginAt === "string" ? item.lastLoginAt : undefined,
+      loginHistory: Array.isArray(item.loginHistory)
+        ? item.loginHistory.filter((value): value is string => typeof value === "string").slice(0, 10)
+        : undefined,
     }];
   });
 }
@@ -378,6 +384,36 @@ export async function savePanelUser(user: PanelUser) {
   requireNoError(error);
   settingsCache = null;
   return user;
+}
+
+export async function recordPanelUserLogin(userId: string) {
+  const storedValue = await getStoredSettingsValue();
+  const users = panelUsersFromValue(storedValue);
+  const user = users.find((item) => item.id === userId);
+  if (!user) return;
+
+  const lastLoginAt = new Date().toISOString();
+  const { error } = await getSupabase().from(SETTINGS_TABLE).upsert({
+    id: "site",
+    value: {
+      ...storedValue,
+      panelUsers: users.map((item) =>
+        item.id === userId
+          ? {
+              ...item,
+              lastLoginAt,
+              loginHistory: [
+                lastLoginAt,
+                ...(item.loginHistory || (item.lastLoginAt ? [item.lastLoginAt] : [])),
+              ].filter((value, index, values) => values.indexOf(value) === index).slice(0, 10),
+            }
+          : item,
+      ),
+    } as unknown as JsonValue,
+    updated_at: lastLoginAt,
+  });
+  requireNoError(error);
+  settingsCache = null;
 }
 
 export async function listVehicles() {
