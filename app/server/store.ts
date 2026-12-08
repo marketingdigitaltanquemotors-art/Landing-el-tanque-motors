@@ -236,6 +236,30 @@ async function getStoredSettingsValue() {
   return isRecord(data?.value) ? data.value : {};
 }
 
+function currencyOverridesFromValue(value: unknown) {
+  if (!isRecord(value) || !isRecord(value.vehicleCurrencies)) return {} as Record<string, "DOP" | "USD">;
+  return Object.fromEntries(
+    Object.entries(value.vehicleCurrencies).filter(
+      ([, currency]) => currency === "DOP" || currency === "USD",
+    ),
+  ) as Record<string, "DOP" | "USD">;
+}
+
+async function saveVehicleCurrencyOverride(vehicleId: string, currency: "DOP" | "USD") {
+  const storedValue = await getStoredSettingsValue();
+  const vehicleCurrencies = currencyOverridesFromValue(storedValue);
+  const { error } = await getSupabase().from(SETTINGS_TABLE).upsert({
+    id: "site",
+    value: {
+      ...storedValue,
+      vehicleCurrencies: { ...vehicleCurrencies, [vehicleId]: currency },
+    } as unknown as JsonValue,
+    updated_at: new Date().toISOString(),
+  });
+  requireNoError(error);
+  settingsCache = null;
+}
+
 function toMedia(row: MediaRow): VehicleMedia {
   return {
     key: row.key,
@@ -247,7 +271,11 @@ function toMedia(row: MediaRow): VehicleMedia {
   };
 }
 
-function toVehicle(row: VehicleRow, mediaRows: MediaRow[]): Vehicle {
+function toVehicle(
+  row: VehicleRow,
+  mediaRows: MediaRow[],
+  currencyOverride?: "DOP" | "USD",
+): Vehicle {
   const media = mediaRows
     .filter((item) => item.vehicle_id === row.id)
     .sort((left, right) => left.sort_order - right.sort_order)
@@ -263,7 +291,7 @@ function toVehicle(row: VehicleRow, mediaRows: MediaRow[]): Vehicle {
     fuel: row.fuel,
     transmission: row.transmission,
     price: Number(row.price || 0),
-    currency: row.currency === "USD" ? "USD" : "DOP",
+    currency: currencyOverride || (row.currency === "USD" ? "USD" : "DOP"),
     features: row.features,
     landingTitle: row.landing_title || undefined,
     landingDescription: row.landing_description || undefined,
@@ -338,7 +366,7 @@ export async function getSettings() {
 
     const value: Record<string, unknown> = isRecord(data?.value) ? data.value : {};
     // Never expose credential hashes through the public site settings endpoint.
-    const { panelUsers: _panelUsers, ...publicSettings } = value;
+    const { panelUsers: _panelUsers, vehicleCurrencies: _vehicleCurrencies, ...publicSettings } = value;
     const settings = { ...defaultSettings, ...publicSettings } as SiteSettings;
     settingsCache = cacheEntry(settings, READ_CACHE_TTL_MS);
     return settings;
@@ -452,8 +480,15 @@ export async function listVehicles() {
       .order("created_at", { ascending: true });
     if (mediaError) logStoreReadFailure("listVehicles.media", mediaError);
 
+    let currencyOverrides: Record<string, "DOP" | "USD"> = {};
+    try {
+      currencyOverrides = currencyOverridesFromValue(await getStoredSettingsValue());
+    } catch (error) {
+      logStoreReadFailure("listVehicles.currencyOverrides", error);
+    }
+
     const result = ((vehicles || []) as VehicleRow[]).map((vehicle) =>
-      toVehicle(vehicle, mediaError ? [] : (media || []) as MediaRow[]),
+      toVehicle(vehicle, mediaError ? [] : (media || []) as MediaRow[], currencyOverrides[vehicle.id]),
     );
     vehiclesCache = cacheEntry(result, READ_CACHE_TTL_MS);
     return result;
@@ -496,7 +531,14 @@ export async function getVehicleById(id: string) {
       .order("created_at", { ascending: true });
     if (mediaError) logStoreReadFailure("getVehicleById.media", mediaError);
 
-    const result = toVehicle(vehicle, mediaError ? [] : (media || []) as MediaRow[]);
+    let currencyOverride: "DOP" | "USD" | undefined;
+    try {
+      currencyOverride = currencyOverridesFromValue(await getStoredSettingsValue())[id];
+    } catch (error) {
+      logStoreReadFailure("getVehicleById.currencyOverride", error);
+    }
+
+    const result = toVehicle(vehicle, mediaError ? [] : (media || []) as MediaRow[], currencyOverride);
     vehicleCache.set(id, cacheEntry(result, READ_CACHE_TTL_MS));
     return result;
   } catch (error) {
@@ -517,6 +559,10 @@ export async function upsertVehicle(input: Partial<Vehicle> & { id?: string }) {
   const fallbackName = input.name?.trim() || "Nuevo vehículo";
   const id = input.id?.trim() || `${slugify(fallbackName) || "vehiculo"}-${Date.now()}`;
   const current = input.id ? await getVehicleById(input.id) : null;
+  const selectedCurrency: "DOP" | "USD" =
+    input.currency !== undefined
+      ? (input.currency === "USD" ? "USD" : "DOP")
+      : (current?.currency === "USD" ? "USD" : "DOP");
 
   const vehicle = {
     id,
@@ -526,9 +572,7 @@ export async function upsertVehicle(input: Partial<Vehicle> & { id?: string }) {
     fuel: input.fuel?.trim() || current?.fuel || "Gasolina",
     transmission: input.transmission?.trim() || current?.transmission || "Automático",
     price: Math.max(0, Math.round(Number(input.price || current?.price || 0))),
-    currency: input.currency !== undefined
-      ? (input.currency === "USD" ? "USD" : "DOP")
-      : (current?.currency === "USD" ? "USD" : "DOP"),
+    currency: selectedCurrency,
     features: input.features?.trim() || current?.features || "Motor\nPantalla\nCámara\nAsientos",
     landing_title: input.landingTitle?.trim() || current?.landingTitle || null,
     landing_description:
@@ -541,6 +585,7 @@ export async function upsertVehicle(input: Partial<Vehicle> & { id?: string }) {
     if (error && /currency|column/i.test(error.message || "")) {
       const { currency: _currency, ...legacyVehicle } = vehicle;
       error = (await supabase.from(VEHICLES_TABLE).update(legacyVehicle).eq("id", id)).error;
+      if (!error) await saveVehicleCurrencyOverride(id, vehicle.currency);
     }
     requireNoError(error);
   } else {
@@ -563,6 +608,7 @@ export async function upsertVehicle(input: Partial<Vehicle> & { id?: string }) {
           created_at: now,
         })
       ).error;
+      if (!error) await saveVehicleCurrencyOverride(id, vehicle.currency);
     }
     requireNoError(error);
   }
