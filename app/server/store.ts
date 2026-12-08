@@ -537,7 +537,11 @@ export async function upsertVehicle(input: Partial<Vehicle> & { id?: string }) {
   };
 
   if (current) {
-    const { error } = await supabase.from(VEHICLES_TABLE).update(vehicle).eq("id", id);
+    let { error } = await supabase.from(VEHICLES_TABLE).update(vehicle).eq("id", id);
+    if (error && /currency|column/i.test(error.message || "")) {
+      const { currency: _currency, ...legacyVehicle } = vehicle;
+      error = (await supabase.from(VEHICLES_TABLE).update(legacyVehicle).eq("id", id)).error;
+    }
     requireNoError(error);
   } else {
     const { count, error: countError } = await supabase
@@ -545,11 +549,21 @@ export async function upsertVehicle(input: Partial<Vehicle> & { id?: string }) {
       .select("id", { count: "exact", head: true });
     requireNoError(countError);
 
-    const { error } = await supabase.from(VEHICLES_TABLE).insert({
+    let { error } = await supabase.from(VEHICLES_TABLE).insert({
       ...vehicle,
       sort_order: Number(count || 0),
       created_at: now,
     });
+    if (error && /currency|column/i.test(error.message || "")) {
+      const { currency: _currency, ...legacyVehicle } = vehicle;
+      error = (
+        await supabase.from(VEHICLES_TABLE).insert({
+          ...legacyVehicle,
+          sort_order: Number(count || 0),
+          created_at: now,
+        })
+      ).error;
+    }
     requireNoError(error);
   }
 
