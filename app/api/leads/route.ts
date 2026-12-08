@@ -12,6 +12,7 @@ export async function POST(request: Request) {
       vehicle: String(body.vehicle || ""),
       year: String(body.year || ""),
       price: Number(body.price || 0),
+      currency: body.currency === "USD" ? "USD" : "DOP",
       down: Number(body.down || 0),
       months: Number(body.months || 0),
       monthly: Number(body.monthly || 0),

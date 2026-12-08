@@ -54,6 +54,7 @@ export default function VehicleClient({ vehicle, settings }: VehicleClientProps)
   const [activeImage, setActiveImage] = useState(0);
   const videoRef = useRef<HTMLVideoElement>(null);
   const monthly = calculateEstimatedMonthlyPayment(vehicle.price, down, months);
+  const currencySymbol = vehicle.currency === "USD" ? "US$" : "RD$";
   const landingTitle = vehicleLandingTitle(vehicle, settings.heading);
   const landingDescription =
     vehicle.landingDescription?.trim() ||
@@ -121,6 +122,7 @@ export default function VehicleClient({ vehicle, settings }: VehicleClientProps)
       vehicle: vehicle.name,
       year: vehicle.year,
       price: String(vehicle.price),
+      currency: vehicle.currency ?? "DOP",
       down: String(down),
       months: String(months),
       monthly: String(monthly),
@@ -257,7 +259,7 @@ export default function VehicleClient({ vehicle, settings }: VehicleClientProps)
                 </ul>
                 <div className="vehicle-price">
                   <span>{renderHighlightedText(settings.priceLabel)}</span>
-                  <strong>{money(vehicle.price)}</strong>
+                  <strong>{money(vehicle.price, vehicle.currency)}</strong>
                 </div>
               </div>
             </div>
@@ -361,7 +363,7 @@ export default function VehicleClient({ vehicle, settings }: VehicleClientProps)
               <div className="selected-car">
                 <span>{settings.selectedVehicleLabel}</span>
                 <strong>{vehicle.name}</strong>
-                <small>{money(vehicle.price)}</small>
+                <small>{money(vehicle.price, vehicle.currency)}</small>
               </div>
             </div>
             <div className="simulator">
@@ -391,7 +393,7 @@ export default function VehicleClient({ vehicle, settings }: VehicleClientProps)
                 </span>
               </label>
               <label className="down-payment-input-label">
-                Inicial en pesos (RD$)
+                Inicial en {vehicle.currency === "USD" ? "dólares" : "pesos"} ({currencySymbol})
                 <input
                   type="number"
                   min={minimumDownAmount}
@@ -423,7 +425,7 @@ export default function VehicleClient({ vehicle, settings }: VehicleClientProps)
                 <span>
                   {settings.downAmountLabel} {down}%
                 </span>
-                <strong>{money(downAmount)}</strong>
+                <strong>{money(downAmount, vehicle.currency)}</strong>
                 <small>{down}% del precio total</small>
               </div>
               <label>{settings.termLabel}</label>
@@ -460,8 +462,8 @@ export default function VehicleClient({ vehicle, settings }: VehicleClientProps)
               </div>
               <div className="estimate">
                 <span>{settings.estimateLabel}</span>
-                <strong>{money(monthly)}</strong>
-                <small>Enganche: {money((vehicle.price * down) / 100)}</small>
+                <strong>{money(monthly, vehicle.currency)}</strong>
+                <small>Enganche: {money((vehicle.price * down) / 100, vehicle.currency)}</small>
               </div>
               <button className="btn modal-btn" onClick={goToSchedule}>
                 {settings.simulatorButtonLabel} <span>↗</span>

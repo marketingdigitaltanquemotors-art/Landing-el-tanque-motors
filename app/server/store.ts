@@ -25,6 +25,7 @@ type VehicleRow = {
   fuel: string;
   transmission: string;
   price: number;
+  currency?: "DOP" | "USD" | null;
   features: string;
   landing_title?: string | null;
   landing_description?: string | null;
@@ -49,6 +50,7 @@ type LeadRow = {
   vehicle: string;
   year: string;
   price: number;
+  currency?: "DOP" | "USD" | null;
   down: number;
   months: number;
   monthly: number;
@@ -261,6 +263,7 @@ function toVehicle(row: VehicleRow, mediaRows: MediaRow[]): Vehicle {
     fuel: row.fuel,
     transmission: row.transmission,
     price: Number(row.price || 0),
+    currency: row.currency === "USD" ? "USD" : "DOP",
     features: row.features,
     landingTitle: row.landing_title || undefined,
     landingDescription: row.landing_description || undefined,
@@ -304,6 +307,7 @@ async function ensureDefaults() {
         fuel: vehicle.fuel,
         transmission: vehicle.transmission,
         price: vehicle.price,
+        currency: vehicle.currency || "DOP",
         features: vehicle.features,
         sort_order: 0,
         created_at: now,
@@ -423,11 +427,20 @@ export async function listVehicles() {
   try {
     await tryEnsureDefaults();
     const supabase = getSupabase();
-    const { data: vehicles, error: vehiclesError } = await supabase
+    let { data: vehicles, error: vehiclesError } = await supabase
       .from(VEHICLES_TABLE)
-      .select("id,name,year,km,fuel,transmission,price,features,landing_title,landing_description,sort_order,created_at,updated_at")
+      .select("id,name,year,km,fuel,transmission,price,currency,features,landing_title,landing_description,sort_order,created_at,updated_at")
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true });
+    if (vehiclesError && /currency|column/i.test(vehiclesError.message || "")) {
+      const fallback = await supabase
+        .from(VEHICLES_TABLE)
+        .select("id,name,year,km,fuel,transmission,price,features,landing_title,landing_description,sort_order,created_at,updated_at")
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: true });
+      vehicles = fallback.data as unknown as typeof vehicles;
+      vehiclesError = fallback.error;
+    }
     requireNoError(vehiclesError);
 
     // La galería no debe impedir que se muestre el inventario. Esto también
@@ -457,11 +470,20 @@ export async function getVehicleById(id: string) {
   try {
     await tryEnsureDefaults();
     const supabase = getSupabase();
-    const { data: vehicle, error: vehicleError } = await supabase
+    let { data: vehicle, error: vehicleError } = await supabase
       .from(VEHICLES_TABLE)
-      .select("id,name,year,km,fuel,transmission,price,features,landing_title,landing_description,sort_order,created_at,updated_at")
+      .select("id,name,year,km,fuel,transmission,price,currency,features,landing_title,landing_description,sort_order,created_at,updated_at")
       .eq("id", id)
       .maybeSingle<VehicleRow>();
+    if (vehicleError && /currency|column/i.test(vehicleError.message || "")) {
+      const fallback = await supabase
+        .from(VEHICLES_TABLE)
+        .select("id,name,year,km,fuel,transmission,price,features,landing_title,landing_description,sort_order,created_at,updated_at")
+        .eq("id", id)
+        .maybeSingle<VehicleRow>();
+      vehicle = fallback.data as unknown as typeof vehicle;
+      vehicleError = fallback.error;
+    }
     requireNoError(vehicleError);
 
     if (!vehicle) return null;
@@ -504,6 +526,9 @@ export async function upsertVehicle(input: Partial<Vehicle> & { id?: string }) {
     fuel: input.fuel?.trim() || current?.fuel || "Gasolina",
     transmission: input.transmission?.trim() || current?.transmission || "Automático",
     price: Math.max(0, Math.round(Number(input.price || current?.price || 0))),
+    currency: input.currency !== undefined
+      ? (input.currency === "USD" ? "USD" : "DOP")
+      : (current?.currency === "USD" ? "USD" : "DOP"),
     features: input.features?.trim() || current?.features || "Motor\nPantalla\nCámara\nAsientos",
     landing_title: input.landingTitle?.trim() || current?.landingTitle || null,
     landing_description:
@@ -761,6 +786,7 @@ export async function addSubmission(
     vehicle: input.vehicle.trim(),
     year: input.year.trim(),
     price: Math.max(0, Math.round(Number(input.price || 0))),
+    currency: input.currency === "USD" ? "USD" : "DOP",
     down: Math.max(0, Math.round(Number(input.down || 0))),
     months: Math.max(0, Math.round(Number(input.months || 0))),
     monthly: Math.max(0, Math.round(Number(input.monthly || 0))),
@@ -780,6 +806,7 @@ export async function addSubmission(
     vehicle: submission.vehicle,
     year: submission.year,
     price: submission.price,
+    currency: submission.currency,
     down: submission.down,
     months: submission.months,
     monthly: submission.monthly,
@@ -807,14 +834,14 @@ export async function listSubmissions() {
     const supabase = getSupabase();
     const result = await supabase
       .from(SUBMISSIONS_TABLE)
-      .select("id,vehicle,year,price,down,months,monthly,date,time,name,gmail,phone,initial,timeline,appointment_status,client_category,rescheduled_date,appointment_comment,created_at")
+      .select("id,vehicle,year,price,currency,down,months,monthly,date,time,name,gmail,phone,initial,timeline,appointment_status,client_category,rescheduled_date,appointment_comment,created_at")
       .order("created_at", { ascending: false });
     let data = result.data as LeadRow[] | null;
     let error = result.error;
 
     // Permite que el panel siga mostrando las citas mientras se aplica la migración
     // de client_category en instalaciones existentes de Supabase.
-    if (error && /client_category|column/i.test(error.message || "")) {
+    if (error && /client_category|currency|column/i.test(error.message || "")) {
       const fallback = await supabase
         .from(SUBMISSIONS_TABLE)
         .select("id,vehicle,year,price,down,months,monthly,date,time,name,gmail,phone,initial,timeline,appointment_status,rescheduled_date,appointment_comment,created_at")
@@ -829,6 +856,7 @@ export async function listSubmissions() {
       vehicle: row.vehicle,
       year: row.year,
       price: Number(row.price || 0),
+      currency: row.currency === "USD" ? "USD" : "DOP",
       down: Number(row.down || 0),
       months: Number(row.months || 0),
       monthly: Number(row.monthly || 0),

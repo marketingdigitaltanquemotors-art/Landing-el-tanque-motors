@@ -12,6 +12,7 @@ create table if not exists public.vehicles (
   fuel text not null,
   transmission text not null,
   price integer not null default 0 check (price >= 0),
+  currency text not null default 'DOP' check (currency in ('DOP', 'USD')),
   features text not null,
   landing_title text,
   landing_description text,
@@ -23,7 +24,13 @@ create table if not exists public.vehicles (
 -- Compatibilidad con instalaciones existentes.
 alter table public.vehicles
   add column if not exists landing_title text,
-  add column if not exists landing_description text;
+  add column if not exists landing_description text,
+  add column if not exists currency text not null default 'DOP';
+
+alter table public.vehicles
+  drop constraint if exists vehicles_currency_check;
+alter table public.vehicles
+  add constraint vehicles_currency_check check (currency in ('DOP', 'USD'));
 
 create table if not exists public.vehicle_media (
   key text primary key,
@@ -41,6 +48,7 @@ create table if not exists public.lead_submissions (
   vehicle text not null,
   year text not null,
   price integer not null default 0 check (price >= 0),
+  currency text not null default 'DOP' check (currency in ('DOP', 'USD')),
   down integer not null default 20 check (down >= 0),
   months integer not null default 48 check (months >= 0),
   monthly integer not null default 0 check (monthly >= 0),
@@ -53,6 +61,13 @@ create table if not exists public.lead_submissions (
   timeline text not null,
   created_at timestamptz not null default now()
 );
+
+alter table public.lead_submissions
+  add column if not exists currency text not null default 'DOP';
+alter table public.lead_submissions
+  drop constraint if exists lead_submissions_currency_check;
+alter table public.lead_submissions
+  add constraint lead_submissions_currency_check check (currency in ('DOP', 'USD'));
 
 alter table public.lead_submissions
   add column if not exists appointment_status text not null default 'pending'

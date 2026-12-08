@@ -70,8 +70,8 @@ export async function GET(request: Request) {
     addWrapped(lines, "Enganche", String(submission.down));
     addWrapped(lines, "Meses", String(submission.months));
     addWrapped(lines, "Periodo", submission.timeline);
-    addWrapped(lines, "Precio", String(submission.price));
-    addWrapped(lines, "Cuota mensual", String(submission.monthly));
+    addWrapped(lines, "Precio", `${submission.currency === "USD" ? "US$" : "RD$"}${submission.price}`);
+    addWrapped(lines, "Cuota mensual", `${submission.currency === "USD" ? "US$" : "RD$"}${submission.monthly}`);
     addWrapped(lines, "Estado", statusLabels[submission.appointmentStatus] || submission.appointmentStatus);
     addWrapped(lines, "Clasificacion", clientCategoryLabels[submission.clientCategory] || submission.clientCategory);
     if (submission.rescheduledDate) addWrapped(lines, "Nueva fecha", formatDate(submission.rescheduledDate));

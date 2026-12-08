@@ -122,6 +122,7 @@ function createVehicleDraft(count: number): Vehicle {
     fuel: "Gasolina",
     transmission: "Automático",
     price: 0,
+    currency: "DOP",
     features: "Motor\nPantalla\nCámara\nAsientos",
     images: [],
     imageMedia: [],
@@ -800,7 +801,7 @@ export default function AdminPage() {
                     <div>
                       <strong>{vehicle.name}</strong>
                       <span>
-                        {vehicle.year} · {money(vehicle.price)}
+                        {vehicle.year} · {money(vehicle.price, vehicle.currency)}
                       </span>
                     </div>
                     <small className="admin-live-badge">/{vehicle.id}</small>
@@ -973,6 +974,20 @@ export default function AdminPage() {
                         updateVehicleLocal({ price: Number(event.target.value || 0) })
                       }
                     />
+                  </label>
+                  <label>
+                    Moneda del precio
+                    <select
+                      value={selectedVehicle.currency ?? "DOP"}
+                      disabled={!isAdministrator}
+                      onChange={(event) =>
+                        updateVehicleLocal({ currency: event.target.value === "USD" ? "USD" : "DOP" })
+                      }
+                    >
+                      <option value="DOP">RD$ · Peso dominicano</option>
+                      <option value="USD">US$ · Dólar estadounidense</option>
+                    </select>
+                    <small>El precio y el simulador usarán este signo.</small>
                   </label>
                   <label>
                     Combustible

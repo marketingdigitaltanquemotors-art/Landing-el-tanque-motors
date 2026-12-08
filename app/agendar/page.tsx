@@ -115,6 +115,7 @@ function ScheduleContent() {
   const vehicle = searchParams.get("vehicle") ?? "Vehículo";
   const year = searchParams.get("year") ?? "";
   const price = Number(searchParams.get("price") ?? 0);
+  const currency = searchParams.get("currency") === "USD" ? "USD" : "DOP";
   const down = Number(searchParams.get("down") ?? 20);
   const months = Number(searchParams.get("months") ?? 48);
   const monthly = Number(searchParams.get("monthly") ?? 0);
@@ -200,6 +201,7 @@ function ScheduleContent() {
           vehicle,
           year,
           price,
+          currency,
           down,
           months,
           monthly,

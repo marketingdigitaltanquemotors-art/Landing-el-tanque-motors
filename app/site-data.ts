@@ -15,6 +15,7 @@ export type Vehicle = {
   fuel: string;
   transmission: string;
   price: number;
+  currency?: "DOP" | "USD";
   features: string;
   landingTitle?: string;
   landingDescription?: string;
@@ -89,6 +90,7 @@ export type LeadSubmission = {
   vehicle: string;
   year: string;
   price: number;
+  currency?: "DOP" | "USD";
   down: number;
   months: number;
   monthly: number;
@@ -205,10 +207,18 @@ export const defaultSettings: SiteSettings = {
     "*Cálculo informativo. La mensualidad final depende de aprobación y condiciones de crédito.",
 };
 
-export function money(value: number) {
-  return `RD$${new Intl.NumberFormat("es-DO", {
+export function money(value: number, currency: Vehicle["currency"] = "DOP") {
+  return moneyInCurrency(value, currency);
+}
+
+export function moneyInCurrency(value: number, currency: Vehicle["currency"] = "DOP") {
+  const normalized = currency === "USD" ? "USD" : "DOP";
+  return `${normalized === "USD" ? "US$" : "RD$"}${new Intl.NumberFormat(
+    normalized === "USD" ? "en-US" : "es-DO",
+    {
     maximumFractionDigits: 0,
-  }).format(value)}`;
+    },
+  ).format(value)}`;
 }
 
 export function vehicleLandingTitle(vehicle: Vehicle, template?: string) {
@@ -221,10 +231,10 @@ export function vehicleLandingTitle(vehicle: Vehicle, template?: string) {
   );
 
   if (templateMatch) {
-    return `${templateMatch[1]}*${vehicle.name} ${vehicle.year}*${templateMatch[3]}*${money(vehicle.price)}*${templateMatch[5]}`;
+    return `${templateMatch[1]}*${vehicle.name} ${vehicle.year}*${templateMatch[3]}*${moneyInCurrency(vehicle.price, vehicle.currency)}*${templateMatch[5]}`;
   }
 
-  return `LLÉVATE TU *${vehicle.name} ${vehicle.year}* POR *${money(vehicle.price)}*`;
+  return `LLÉVATE TU *${vehicle.name} ${vehicle.year}* POR *${moneyInCurrency(vehicle.price, vehicle.currency)}*`;
 }
 
 export function slugify(text: string) {

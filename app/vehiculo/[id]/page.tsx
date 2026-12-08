@@ -32,10 +32,10 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
     .slice(0, 3)
     .join(", ");
   const fallbackDescription = `${vehicle.name} ${vehicle.year}, ${vehicle.km}, ${vehicle.transmission}. Precio ${new Intl.NumberFormat(
-    "es-DO",
+    vehicle.currency === "USD" ? "en-US" : "es-DO",
     {
       style: "currency",
-      currency: "DOP",
+      currency: vehicle.currency === "USD" ? "USD" : "DOP",
       maximumFractionDigits: 0,
     },
   ).format(vehicle.price)}.${featureSummary ? ` Características: ${featureSummary}.` : ""}`;
